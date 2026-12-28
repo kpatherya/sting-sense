@@ -172,7 +172,7 @@ map_.get_root().script.add_child(folium.Element(f"""
 """))
 
 # Save map to HTML file
-viz_dir = "C:/temp/bus_maps"
+viz_dir = os.environ.get("BUS_MAPS_DIR", "bus_maps")
 if not os.path.exists(viz_dir):
     os.makedirs(viz_dir)
 timenow = datetime.now().strftime("%Y%m%d%H%M%S")
