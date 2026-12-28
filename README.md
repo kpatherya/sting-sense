@@ -1,90 +1,103 @@
-# Sting-Sense: Bus Route Ride and Traffic Mapping
+# Sting-Sense: bus route ride and traffic mapping
 
-Sting-Sense is a lightweight analysis and visualization repository for
-Georgia Tech bus-route telemetry. It provides scripts to map route quality and
-traffic congestion from CSV inputs and includes an interactive Streamlit app
-for route-level exploration.
-
-Project metadata: [CONTRIBUTING.md](CONTRIBUTING.md) · [CITATION.cff](CITATION.cff) · [LICENSE](LICENSE)
-
-**Live demo:** [sting-sense.vercel.app](https://sting-sense.vercel.app/) ·
-**Project page:** [kausarpatherya.com](https://kausarpatherya.com/projects/sting-sense/index.html) ·
-**Write-up:** [MCI bus analytics](https://kausarpatherya.com/2024/12/13/mci-bus-analytics/index.html)
-
-## Where this sits in the larger project
-
-This repository is the **analysis half** of Sting-Sense. The data it consumes is
-collected by companion Zephyr RTOS firmware running on Actinius Icarus
-(nRF9160) boards mounted on Georgia Tech Stinger buses, which samples
-accelerometer and GPS readings and uploads them over LTE:
-
-- Firmware and collection: [kpatherya/bus-rtos](https://github.com/kpatherya/bus-rtos)
-- Analysis and visualization: this repository
-
-The same bus-fleet telemetry is the deployment used to evaluate
+Sting-Sense maps ride quality and traffic congestion on Georgia Tech Stinger
+bus routes. This repository is the analysis half of the project: a Streamlit
+app and scripts that turn per-route CSV telemetry into Folium maps, and the
+web map behind the live demo. The data comes from companion Zephyr RTOS
+firmware on Actinius Icarus (nRF9160) boards mounted on the buses, which
+samples accelerometer and GPS readings and uploads them over LTE
+([kpatherya/bus-rtos](https://github.com/kpatherya/bus-rtos)). The same fleet
+telemetry is the deployment used to evaluate
 [Flash-Fusion](https://github.com/kpatherya/flash-fusion)
 ([arXiv:2511.11885](https://arxiv.org/abs/2511.11885)).
 
-Kausar Patherya built both halves of Sting-Sense while working with
-**Prof. Ashutosh Dhekne** (WiSciTech Lab, Georgia Tech), beginning as a CS 8903
-Special Problems project: the on-device firmware and tiered aggregation
-pipeline, and the route-scoring and mapping analytics in this repository.
+Kausar Patherya built both halves of Sting-Sense with Prof. Ashutosh Dhekne
+(WiSciTech Lab, Georgia Tech), starting as a CS 8903 Special Problems project.
 
-## Repository Layout
+Live demo: [sting-sense.vercel.app](https://sting-sense.vercel.app/) ·
+Project page: [kausarpatherya.com](https://kausarpatherya.com/projects/sting-sense/index.html) ·
+Write-up: [MCI bus analytics](https://kausarpatherya.com/2024/12/13/mci-bus-analytics/index.html)
 
-- `bus_routes_app.py`: Streamlit app for interactive route/hour filtering.
-- `all_routes_viz.py`: static map generation from route road-condition CSVs.
-- `all_routes_traffichourfilter.py`: map generation with hour-based filtering.
-- `all_routes_timeseries.py`: map generation for multi-phase route-condition data.
-- `real_data/`: route CSV inputs used by app and scripts.
-- `map/`: generated map artifacts or map-related assets.
+## Install
 
-## Quick Start
-
-1. Create and activate a Python environment.
-2. Install dependencies.
-3. Run the Streamlit app.
+Python 3.11 or newer (pandas 3 needs 3.11). The route CSVs in `real_data/`
+are stored with [Git LFS](https://git-lfs.com/); without it they are small
+pointer files and the app fails with `KeyError: 'latitude'`.
 
 ```bash
-python3 -m venv .venv
+git lfs install
+git clone https://github.com/kpatherya/sting-sense.git
+cd sting-sense
+git lfs pull                 # fetches real_data/*.csv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+The pip install was verified on Python 3.11. `git lfs pull` was not: the
+audit machine could not reach GitHub's LFS storage.
+
+## Minimal run
+
+```bash
 streamlit run bus_routes_app.py
 ```
 
-Open the local URL printed by Streamlit (typically `http://localhost:8501`).
+Run it from the repository root (the CSV paths are relative). Open
+`http://localhost:8501`, pick a route and an hour, and the map shows route
+segments coloured by congestion (1 none to 5 heavy, grey for no data) with the
+point count and mean, max and min congestion below it. This was verified with
+synthetic CSVs in the same format, not with the LFS data.
 
-## Expected Input Data
+Each `real_data/*_traffic_*.csv` needs the columns `time`, `latitude`,
+`longitude`, `est_time` (`HH:MM:SS`) and `traffic_congestion`.
 
-The app and scripts expect route CSV files in `real_data/` with columns that
-include latitude/longitude, timestamps, and route condition or congestion
-fields.
+## Web map (live demo)
 
-Examples referenced in code include:
-- `blue_traffic_mini.csv`
-- `red_traffic_mini.csv`
-- `green_traffic_merged.csv`
-- `gold_traffic_merged.csv`
-
-## Common Scripts
-
-Run static route visualizations:
+`map/` is an Express server that serves `map/public/index.html` (a Leaflet map
+over `bus_route_with_clusters.geojson`) and two endpoints that ask Groq's
+`groq/compound` model for route summaries. It is deployed on Vercel with
+`map/vercel.json`.
 
 ```bash
-python all_routes_viz.py
-python all_routes_traffichourfilter.py
-python all_routes_timeseries.py
+cd map
+npm ci                                # Node 22
+echo "GROQ_API_KEY=..." > .env        # optional; without it the AI panels return an error
+npm start                             # http://localhost:3000
 ```
 
-Note: some legacy scripts write outputs to a local path constant. Update that
-output directory to a valid path on your machine before running.
+Verified without a key: the map page, the GeoJSON and `/api/health` load; the
+AI summaries were not tested. `sdk/groq-sdk/index.js` is a one-off Groq test
+script (`cd sdk/groq-sdk && npm ci && node index.js`, needs `GROQ_API_KEY`).
 
-## Output
+## Static map scripts
 
-- Interactive route map and summary statistics from Streamlit.
-- HTML map artifacts generated by visualization scripts.
+These write a timestamped HTML map to `bus_maps/` (override with
+`BUS_MAPS_DIR`). Their input files are not in the repository:
 
-## Research Status
+| Script | Reads |
+| --- | --- |
+| `all_routes_viz.py` | `real_data/{blue,red,green,gold}_road_all.csv` (`time`, `latitude`, `longitude`, `road_condition`) |
+| `all_routes_traffichourfilter.py` | `real_data/{blue,red,green,gold}_traffic.csv` |
+| `all_routes_timeseries.py` | `condensed/{blue,red,green,gold}_timeseries.csv` |
 
-This is a research-stage codebase intended for iteration and demonstration, not
-production transit operations.
+`all_routes_viz.py` was run on synthetic input; the other two were not run.
+
+## Repository layout
+
+```
+bus_routes_app.py        Streamlit app (route and hour filter)
+all_routes_*.py          static Folium map generators
+real_data/               per-route congestion CSVs (Git LFS)
+map/                     Express + Leaflet web map deployed on Vercel
+sdk/groq-sdk/            Groq API test script
+index.html               a previously generated Folium map
+```
+
+## Citation
+
+See [CITATION.cff](CITATION.cff).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
