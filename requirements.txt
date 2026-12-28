@@ -1,5 +1,5 @@
-folium
-streamlit-folium
-streamlit
-pandas
-numpy
+folium==1.0.0
+streamlit-folium==0.29.0
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.4.6
