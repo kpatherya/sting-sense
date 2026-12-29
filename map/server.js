@@ -11,9 +11,16 @@ app.use(express.static('public'));
 
 const responseCache = new Map();
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-
 const getApiKey = () => process.env.GROQ_API_KEY;
+
+// Created on first use so the server (and the static map) still start without a key.
+let groq = null;
+const getGroq = () => {
+  if (!groq) {
+    groq = new Groq({ apiKey: getApiKey() });
+  }
+  return groq;
+};
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -38,7 +45,7 @@ const callGroq = async (prompt, temperature, maxTokens) => {
     throw new Error('GROQ_API_KEY is not defined');
   }
 
-  return groq.chat.completions.create({
+  return getGroq().chat.completions.create({
     model: 'groq/compound',
     messages: [{ role: 'user', content: prompt }],
     temperature,

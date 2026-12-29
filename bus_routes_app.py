@@ -95,7 +95,7 @@ st_folium(m, width=700, height=500)
 
 # Display statistics
 st.subheader("Route Statistics")
-filtered_data = filter_df_by_hour(data[selected_route], hour) if hour else data[selected_route]
+filtered_data = filter_df_by_hour(data[selected_route], hour) if hour is not None else data[selected_route]
 st.write(f"Number of data points: {len(filtered_data)}")
 st.write(f"Average traffic congestion: {filtered_data['traffic_congestion'].mean():.2f}")
 st.write(f"Max traffic congestion: {filtered_data['traffic_congestion'].max():.2f}")
